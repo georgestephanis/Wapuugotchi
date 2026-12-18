@@ -31,10 +31,20 @@ SimpleTimer timer;
 
 Wapuu wapuu;
 
+void beep( int freq, int ms ) {
+  tone( PIN_SPEAKER, freq, ms );
+}
+
 void WapuuTick() {
+  int stage = wapuu.get_stage();
   wapuu.tick();
   wapuu.report();
-  showWapuu( wapuu.get_age(), wapuu.get_hunger(), wapuu.get_health(), wapuu.get_poops() );
+  if ( wapuu.get_stage() != stage ) {
+    // Sad low tone for death, happy high tone for growing up.
+    beep( wapuu.is_dead() ? 220 : 1760, 400 );
+    printTitle( wapuu.get_stage_name(), 0 );
+  }
+  showWapuu();
 }
 
 // Center and print a small title
@@ -57,7 +67,7 @@ void printTitle(String title, int font)
   oled.clear(PAGE);
 }
 
-void showWapuu( int age, int hunger, int health, int poops ) {
+void showWapuu() {
   oled.clear( PAGE );
   oled.setFontType( 0 );
 
@@ -65,6 +75,18 @@ void showWapuu( int age, int hunger, int health, int poops ) {
   int cursor_y = 0;
 
   oled.setCursor( 0, 0 );
+  oled.print( wapuu.get_stage_name() );
+
+  if ( wapuu.is_dead() ) {
+    oled.setCursor( 0, cursor_y += line_height * 2 );
+    oled.print( "B: new egg" );
+    oled.display();
+    return;
+  }
+
+  int age = wapuu.get_age(), hunger = wapuu.get_hunger(), health = wapuu.get_health(), poops = wapuu.get_poops();
+
+  oled.setCursor( 0, cursor_y += line_height );
   oled.print( "Age: " + String( age ) );
 
   oled.setCursor( 0, cursor_y += line_height );
@@ -114,24 +136,33 @@ void loop() {
   bounce_b.update();
   bounce_c.update();
 
+  if ( bounce_a.fell() || bounce_b.fell() || bounce_c.fell() ) {
+    beep( 880, 30 );
+  }
+
   if ( bounce_a.fell() ) {
     printTitle( "Feeding!", 0 );
     Serial.println( "Button A Pressed!" );
     wapuu.feed();
     wapuu.report();
-    showWapuu( wapuu.get_age(), wapuu.get_hunger(), wapuu.get_health(), wapuu.get_poops() );
+    showWapuu();
   }
   if ( bounce_b.fell() ) {
-    printTitle( "Menu!", 0 );
     Serial.println( "Button B Pressed!" );
+    if ( wapuu.is_dead() ) {
+      wapuu = Wapuu();
+      printTitle( "New egg!", 0 );
+    } else {
+      printTitle( "Menu!", 0 );
+    }
     wapuu.report();
-    showWapuu( wapuu.get_age(), wapuu.get_hunger(), wapuu.get_health(), wapuu.get_poops() );
+    showWapuu();
   }
   if ( bounce_c.fell() ) {
     printTitle( "Cleaning!", 0 );
     Serial.println( "Button C Pressed!" );
     wapuu.clean_poop();
     wapuu.report();
-    showWapuu( wapuu.get_age(), wapuu.get_hunger(), wapuu.get_health(), wapuu.get_poops() );
+    showWapuu();
   }
 }

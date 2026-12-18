@@ -79,6 +79,13 @@ class Wapuu {
      */
     void clean_poop();
 
+    bool is_dead();
+
+    /**
+     * Human-readable name for the current stage.
+     */
+    const char* get_stage_name();
+
     /**
      * Getter methods for private variables.
      */
