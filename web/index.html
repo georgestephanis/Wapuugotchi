@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wapuugotchi</title>
+<style>
+  :root { color-scheme: dark; --bg: #14161b; --panel: #1d2027; --line: #2c3039; --text: #e6e8ec; --dim: #9aa1ad; --accent: #7fb8ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 32px 16px; gap: 24px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 650; }
+  h1 + p { margin: 4px 0 0; color: var(--dim); }
+  header { text-align: center; }
+  main { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+
+  .badge { background: linear-gradient(160deg, #2b6cb0, #1a4c86); border-radius: 36px; padding: 28px 28px 24px; box-shadow: 0 12px 40px #0008, inset 0 2px 0 #ffffff30; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .bezel { background: #0b0d10; padding: 14px; border-radius: 10px; box-shadow: inset 0 2px 6px #000; }
+  canvas { display: block; width: 320px; height: 240px; image-rendering: pixelated; filter: drop-shadow(0 0 3px #8cc8ff80); }
+  .buttons { display: flex; gap: 22px; }
+  .buttons button { width: 56px; height: 56px; border-radius: 50%; border: 0; background: radial-gradient(circle at 35% 30%, #f4f4f4, #b9bec7); color: #333; font: 700 17px system-ui; box-shadow: 0 4px 0 #0006; cursor: pointer; touch-action: manipulation; }
+  .buttons button:active, .buttons button.down { transform: translateY(3px); box-shadow: 0 1px 0 #0006; }
+  .hint { color: #d6e6ff; font-size: 13px; margin: -8px 0 0; }
+
+  .side { width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .seg button, .row > button, .row > a { background: #262a33; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 6px 11px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #0b1830; border-color: var(--accent); font-weight: 600; }
+  .seg { display: flex; gap: 6px; }
+  label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  #log { height: 200px; overflow-y: auto; margin: 0; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #b8d0b8; white-space: pre-wrap; }
+  #serial { width: 100%; margin-top: 8px; background: #121418; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: 13px ui-monospace, Menlo, monospace; }
+  .small { font-size: 13px; color: var(--dim); margin: 8px 0 0; }
+  footer { color: var(--dim); font-size: 13px; text-align: center; max-width: 640px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wapuugotchi</h1>
+  <p>The real badge firmware, compiled to WebAssembly.</p>
+</header>
+
+<main>
+  <section class="badge" aria-label="Wapuugotchi badge">
+    <div class="bezel"><canvas id="screen" width="64" height="48" aria-label="64 by 48 pixel OLED screen"></canvas></div>
+    <div class="buttons">
+      <button data-btn="a" aria-label="Button A, previous">A</button>
+      <button data-btn="b" aria-label="Button B, select">B</button>
+      <button data-btn="c" aria-label="Button C, next">C</button>
+    </div>
+    <p class="hint">A / C pick an action, B does it · keys: ← ↓ → or A B C</p>
+  </section>
+
+  <div class="side">
+    <div class="card">
+      <h2>Clock speed</h2>
+      <div class="seg" id="speed">
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="10">10×</button>
+        <button data-speed="60">60×</button>
+        <button data-speed="600">600×</button>
+      </div>
+      <p class="small">Hatches after 1 minute, then grows up over about a day.</p>
+    </div>
+
+    <div class="card">
+      <h2>Badge</h2>
+      <div class="row">
+        <button data-serial="x">Skip 10 min</button>
+        <button data-serial="r">New egg</button>
+        <label><input type="checkbox" id="mute"> Mute</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <a id="friend" target="_blank">Open a friend's badge ↗</a>
+      </div>
+      <p class="small">Badges in open tabs find each other over pretend ESP-NOW and visit. Your pet is saved in this browser as <b id="petname"></b>.</p>
+    </div>
+
+    <div class="card">
+      <h2>Serial · 74880 baud</h2>
+      <pre id="log" aria-live="polite"></pre>
+      <input id="serial" placeholder="Type a, b, c, x, r or s and press Enter" autocomplete="off" aria-label="Send to serial">
+    </div>
+  </div>
+</main>
+
+<footer>
+  Source: <a href="https://github.com/georgestephanis/Wapuugotchi">github.com/georgestephanis/Wapuugotchi</a> (GPLv3).
+  Wapuu art by Kazuko Kaneuchi, GPLv2 or later. Screen drawn by the SparkFun Micro OLED library.
+</footer>
+
+<script>
+// The hardware. Every call here comes from web/shim/arduino.cpp.
+const params = new URLSearchParams(location.search);
+const pet = params.get('pet') || '1';
+const KEY = 'wapuugotchi:' + pet;
+const PINS = { 13: 'a', 12: 'b', 14: 'c' };  // D7, D6, D5
+const held = {}, latched = {};
+const serialIn = [];
+const inbox = [];
+const logEl = document.getElementById('log');
+const ctx = document.getElementById('screen').getContext('2d');
+const frame = ctx.createImageData(64, 48);
+let audio = null;
+let speed = 1, virt = 0, last = performance.now();
+
+// Each pet gets its own made-up MAC, kept with its save.
+let macHex = localStorage.getItem(KEY + ':mac');
+if (!macHex) {
+  macHex = '5ccf7f' + [...crypto.getRandomValues(new Uint8Array(3))].map(b => b.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem(KEY + ':mac', macHex);
+}
+const fromHex = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
+const toHex = a => [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+
+const radio = new BroadcastChannel('wapuugotchi-espnow');
+radio.onmessage = e => { if (inbox.length < 32) inbox.push({ mac: fromHex(e.data.mac), data: Uint8Array.from(e.data.data) }); };
+
+const hw = {
+  mac: fromHex(macHex),
+  millis() {
+    const now = performance.now();
+    virt += (now - last) * speed;
+    last = now;
+    return Math.floor(virt) % 4294967296;
+  },
+  pin(p) {
+    const k = PINS[p];
+    if (!k) return 1;
+    const down = held[k] || latched[k];
+    latched[k] = false;
+    return down ? 0 : 1;
+  },
+  tone(freq, ms) {
+    if (!audio || document.getElementById('mute').checked) return;
+    const t = audio.currentTime, osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    gain.gain.value = 0.04;
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + (ms || 200) / 1000);
+  },
+  log(line) {
+    logEl.append(line + '\n');
+    while (logEl.childNodes.length > 400) logEl.firstChild.remove();
+    logEl.scrollTop = logEl.scrollHeight;
+  },
+  serialAvailable() { return serialIn.length; },
+  serialRead() { return serialIn.length ? serialIn.shift() : -1; },
+  load(buf) { const h = localStorage.getItem(KEY); if (h) buf.set(fromHex(h).subarray(0, buf.length)); },
+  save(buf) { localStorage.setItem(KEY, toHex(buf)); },
+  radioSend(data) { radio.postMessage({ mac: macHex, data: [...data] }); },
+  radioRecv() { return inbox.shift(); },
+  display(buf) {
+    // SSD1306 layout: 6 pages of 64 columns, each byte a vertical strip of 8 pixels.
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) {
+      const on = (buf[(y >> 3) * 64 + x] >> (y & 7)) & 1, i = (y * 64 + x) * 4;
+      frame.data[i] = on ? 200 : 6; frame.data[i + 1] = on ? 228 : 8; frame.data[i + 2] = on ? 255 : 12; frame.data[i + 3] = 255;
+    }
+    ctx.putImageData(frame, 0, 0);
+  },
+};
+
+function press(k, down) {
+  held[k] = down;
+  if (down) latched[k] = true;
+  document.querySelector(`[data-btn="${k}"]`).classList.toggle('down', down);
+}
+const sendSerial = s => { for (const ch of s) serialIn.push(ch.charCodeAt(0)); };
+
+document.addEventListener('pointerdown', () => { audio ??= new AudioContext(); }, { capture: true });
+for (const b of document.querySelectorAll('[data-btn]')) {
+  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); press(b.dataset.btn, true); });
+  b.addEventListener('pointerup', () => press(b.dataset.btn, false));
+  b.addEventListener('pointercancel', () => press(b.dataset.btn, false));
+  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(b.dataset.btn, true); } });
+  b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); press(b.dataset.btn, false); } });
+}
+const KEYS = { a: 'a', ArrowLeft: 'a', b: 'b', ArrowDown: 'b', c: 'c', ArrowRight: 'c' };
+addEventListener('keydown', e => {
+  const k = KEYS[e.key];
+  if (!k || e.target.matches('input, button') || e.metaKey || e.ctrlKey) return;
+  e.preventDefault();
+  audio ??= new AudioContext();
+  if (!e.repeat) press(k, true);
+});
+addEventListener('keyup', e => { const k = KEYS[e.key]; if (k) press(k, false); });
+
+for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => {
+  speed = +b.dataset.speed;
+  for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', o === b);
+};
+for (const b of document.querySelectorAll('[data-serial]')) b.onclick = () => sendSerial(b.dataset.serial);
+document.getElementById('serial').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { sendSerial(e.target.value); e.target.value = ''; }
+});
+document.getElementById('petname').textContent = 'pet ' + pet;
+document.getElementById('friend').href = '?pet=' + (+pet + 1 || 2);
+
+var Module = { print: hw.log, printErr: hw.log };
+</script>
+<script src="wapuugotchi.js"></script>
+</body>
+</html>

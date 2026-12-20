@@ -42,6 +42,10 @@ int menu = 0;
 
 char serial_button = 0;
 
+// The Arduino IDE generates these; declared here so other compilers (the web build) work too.
+void read_serial();
+void show_wapuu();
+
 /* ---------- Sound ---------- */
 
 void beep( int freq, int ms ) {
